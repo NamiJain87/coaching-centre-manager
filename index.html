@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coaching Centre Manager</title>
+<meta name="claude:search" content="A simple app for coaching centres to track student fees, send WhatsApp fee reminders and mark daily attendance. Works on phone and laptop, saves data in the browser. Similar to a fee register or attendance tracker.">
+<style>
+:root{--bg:#E8DCC6;--card:#F2EBDC;--text:#1F3B2E;--muted:#4d6556;--accent:#1F3B2E;--accent-t:#E8DCC6;--lilac:#A31C1B;--lilac-t:#E8DCC6;--ok:#1F3B2E;--bad:#1F3B2E;--line:#c9bb9f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1F3B2E;--card:#2a4a3b;--text:#E8DCC6;--muted:#b9b09a;--accent:#A31C1B;--accent-t:#E8DCC6;--lilac:#A31C1B;--lilac-t:#E8DCC6;--ok:#E8DCC6;--bad:#A31C1B;--line:#4a6b5a}}
+:root[data-theme="dark"]{--bg:#1F3B2E;--card:#2a4a3b;--text:#E8DCC6;--muted:#b9b09a;--accent:#A31C1B;--accent-t:#E8DCC6;--lilac:#A31C1B;--lilac-t:#E8DCC6;--ok:#E8DCC6;--bad:#A31C1B;--line:#4a6b5a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 12px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--lilac);color:var(--lilac-t);border-color:var(--lilac-t);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,textarea{padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;min-width:0}
+input{flex:1 1 120px}
+textarea{width:100%;min-height:90px}
+button.b,a.b{padding:9px 12px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-t);font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button.g{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button.bad{background:var(--lilac);color:var(--lilac-t);border-color:var(--lilac-t)}
+.name{font-weight:600}.muted{color:var(--muted);font-size:13px}
+.pend{color:var(--lilac-t);background:var(--lilac);padding:2px 8px;border-radius:999px;font-weight:700}.clear{color:var(--muted);font-weight:600}
+.sum{display:flex;justify-content:space-between;margin-bottom:10px}
+.sum div{background:var(--lilac);color:var(--lilac-t);border:1px solid var(--line);border-radius:12px;padding:10px 14px;flex:1;margin-right:8px}.sum .muted{color:var(--lilac-t)}
+.sum div:last-child{margin-right:0}.sum b{display:block;font-size:19px}
+.pa button{flex:1}.pa button.p.on{background:var(--ok);color:var(--bg);border-color:var(--ok)}.pa button.a.on{background:var(--lilac);color:var(--lilac-t);border-color:var(--lilac-t)}
+.tbl{width:100%;border-collapse:collapse}.tbl td,.tbl th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="row" style="justify-content:space-between;margin:6px 0 12px"><h1 id="title" style="margin:0">Your coaching centre</h1><button class="g" id="editbtn" data-act="editname">Edit name</button></div><div id="nameedit"></div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</div>
+<script>
+var KEY='ccm_v1',DEF_MSG='Hello {name}, this is a reminder from {centre}. A fee of Rs.{pending} is pending. Kindly pay at the earliest. Thank you!';
+var D={centre:'',msg:DEF_MSG,students:[]},tab='fees',date=today(),confirmId=null,editing=false;
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&p.students)D=p;}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D));}catch(e){}}
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function inr(n){return '₹'+Number(n).toLocaleString('en-IN');}
+function waLink(s){var ph=(s.phone||'').replace(/\D/g,'');if(ph.length===10)ph='91'+ph;
+ var m=D.msg.replace(/\{name\}/g,s.name).replace(/\{centre\}/g,D.centre||'our centre').replace(/\{pending\}/g,s.fee-s.paid);
+ return 'https://wa.me/'+ph+'?text='+encodeURIComponent(m);}
+function tabs(){var t=[['fees','Fees'],['att','Attendance'],['set','Setup']];
+ document.getElementById('tabs').innerHTML=t.map(function(x){return '<button data-tab="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('');
+ var ed=editing||!D.centre;document.getElementById('title').textContent=D.centre||'Your coaching centre';document.getElementById('editbtn').style.display=ed?'none':'';document.getElementById('nameedit').innerHTML=ed?'<div class="card row"><input id="cn2" placeholder="Enter your coaching centre name" value="'+esc(D.centre)+'"><button class="b" data-act="savename">Save</button></div>':'';}
+function feesView(){var tp=0,np=0;D.students.forEach(function(s){var p=s.fee-s.paid;if(p>0){tp+=p;np++;}});
+ var h='<div class="sum"><div><span class="muted">Students</span><b>'+D.students.length+'</b></div><div><span class="muted">Pending</span><b>'+np+'</b></div><div><span class="muted">Amount due</span><b>'+inr(tp)+'</b></div></div>';
+ h+='<div class="card"><div class="row"><input id="nm" placeholder="Student name"><input id="ph" placeholder="Phone (10 digits)" inputmode="numeric"><input id="fee" placeholder="Total fee ₹" inputmode="numeric"><button class="b" data-act="add">Add</button></div></div>';
+ if(!D.students.length)h+='<p class="muted">No students yet. Add your first student above.</p>';
+ D.students.forEach(function(s){var p=s.fee-s.paid;
+  h+='<div class="card"><div class="row" style="justify-content:space-between"><div><div class="name">'+esc(s.name)+'</div><div class="muted">'+esc(s.phone||'No phone')+' · Paid '+inr(s.paid)+' of '+inr(s.fee)+'</div></div><div class="'+(p>0?'pend':'clear')+'">'+(p>0?inr(p)+' due':'Cleared')+'</div></div>'
+  +'<div class="row" style="margin-top:8px"><input id="pay-'+s.id+'" placeholder="Payment ₹" inputmode="numeric"><button class="b" data-act="pay" data-id="'+s.id+'">Record</button>'
+  +(p>0&&s.phone?'<a class="b" target="_blank" rel="noopener" href="'+waLink(s)+'">WhatsApp</a>':'')
+  +'<button class="g '+(confirmId===s.id?'bad':'')+'" data-act="del" data-id="'+s.id+'">'+(confirmId===s.id?'Tap again to delete':'Delete')+'</button></div></div>';});
+ return h;}
+function attView(){var h='<div class="card row"><label for="dt" class="muted">Date</label><input type="date" id="dt" value="'+date+'"></div>';
+ if(!D.students.length)return h+'<p class="muted">Add students in the Fees tab first.</p>';
+ D.students.forEach(function(s){var v=(s.att||{})[date];
+  h+='<div class="card"><div class="name" style="margin-bottom:6px">'+esc(s.name)+'</div><div class="row pa"><button class="g p '+(v==='P'?'on':'')+'" data-act="mark" data-id="'+s.id+'" data-v="P">Present</button><button class="g a '+(v==='A'?'on':'')+'" data-act="mark" data-id="'+s.id+'" data-v="A">Absent</button></div></div>';});
+ h+='<div class="card scroll"><div class="name" style="margin-bottom:6px">Attendance summary</div><table class="tbl"><tr><th>Name</th><th>Present</th><th>Days</th><th>%</th></tr>';
+ D.students.forEach(function(s){var a=s.att||{},k=Object.keys(a),pr=k.filter(function(x){return a[x]==='P';}).length,pc=k.length?Math.round(pr*100/k.length):0;
+  h+='<tr><td>'+esc(s.name)+'</td><td>'+pr+'</td><td>'+k.length+'</td><td class="'+(k.length&&pc<75?'pend':'')+'">'+(k.length?pc+'%':'-')+'</td></tr>';});
+ return h+'</table><div class="muted" style="margin-top:6px">Below 75% is shown in red.</div></div>';}
+function setView(){return '<div class="card"><div class="name">Reminder message</div><div class="muted" style="margin-bottom:6px">Use {name}, {pending} and {centre}.</div><textarea id="mg">'+esc(D.msg)+'</textarea></div>'
+ +'<p class="muted">Your data is saved in this browser on this device. Use the same device and browser each time.</p>';}
+function render(){tabs();document.getElementById('view').innerHTML=tab==='fees'?feesView():tab==='att'?attView():setView();}
+document.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;
+ if(t.dataset.tab){tab=t.dataset.tab;confirmId=null;render();return;}
+ var act=t.dataset.act,id=Number(t.dataset.id);
+ if(act==='editname'){editing=true;render();var c=document.getElementById('cn2');if(c)c.focus();return;}
+ if(act==='savename'){var v2=document.getElementById('cn2').value.trim();if(!v2)return;D.centre=v2;editing=false;save();render();return;}
+ if(act==='add'){var nm=document.getElementById('nm').value.trim(),ph=document.getElementById('ph').value.trim(),fee=parseFloat(document.getElementById('fee').value);
+  if(!nm||!(fee>0))return;D.students.push({id:Date.now(),name:nm,phone:ph,fee:fee,paid:0,att:{}});save();render();}
+ else if(act==='pay'){var v=parseFloat(document.getElementById('pay-'+id).value);if(!(v>0))return;
+  D.students.forEach(function(s){if(s.id===id)s.paid=Math.min(s.fee,s.paid+v);});save();render();}
+ else if(act==='del'){if(confirmId===id){D.students=D.students.filter(function(s){return s.id!==id;});confirmId=null;save();}else confirmId=id;render();}
+ else if(act==='mark'){D.students.forEach(function(s){if(s.id===id){s.att=s.att||{};s.att[date]=t.dataset.v;}});save();render();}});
+document.addEventListener('change',function(e){if(e.target.id==='dt'){date=e.target.value||today();render();}});
+document.addEventListener('input',function(e){if(e.target.id==='cn'){D.centre=e.target.value||'My Coaching Centre';document.getElementById('title').textContent=D.centre;save();}
+ if(e.target.id==='mg'){D.msg=e.target.value;save();}});
+render();
+</script>
+</body>
+</html>
